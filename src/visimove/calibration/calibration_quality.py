@@ -31,7 +31,13 @@ def analyze_calibration_quality(
     min_mean_confidence: float = 0.5,
     borderline_mean_confidence: float = 0.75,
     mapping_diagnostics: dict[str, Any] | None = None,
+    in_sample_error_checks: bool = True,
 ) -> CalibrationQualityReport:
+    """Classify calibration quality.
+
+    Set ``in_sample_error_checks=False`` when held-out check points judge mapping accuracy;
+    training-target fit errors then no longer affect the result.
+    """
     warnings: list[str] = []
     serious_issues: list[str] = []
     review_issues: list[str] = []
@@ -110,6 +116,8 @@ def analyze_calibration_quality(
 
     mapping_diagnostics = mapping_diagnostics or {}
     mapping_warnings = [str(warning) for warning in mapping_diagnostics.get("mapping_warnings", [])]
+    if not in_sample_error_checks:
+        mapping_warnings = []
     mapped_y_stuck = bool(mapping_diagnostics.get("mapped_y_stuck_at_zero", False))
     clipped_ratio = float(mapping_diagnostics.get("clipped_prediction_ratio", 0.0))
     negative_y_ratio = float(mapping_diagnostics.get("negative_y_before_clamp_ratio", 0.0))
@@ -121,6 +129,8 @@ def analyze_calibration_quality(
     mapping_mae_y = _optional_float(mapping_diagnostics.get("mapping_mean_absolute_error_y"))
     sample_mapping_mae_x = _optional_float(mapping_diagnostics.get("mapping_sample_mean_absolute_error_x"))
     sample_mapping_mae_y = _optional_float(mapping_diagnostics.get("mapping_sample_mean_absolute_error_y"))
+    if not in_sample_error_checks:
+        mapping_mae_x = mapping_mae_y = sample_mapping_mae_x = sample_mapping_mae_y = None
     target_x_range = _optional_float(mapping_diagnostics.get("mapping_target_x_range"))
     target_y_range = _optional_float(mapping_diagnostics.get("mapping_target_y_range"))
     if mapped_y_stuck:

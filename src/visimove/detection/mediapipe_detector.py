@@ -30,7 +30,7 @@ class MediaPipeFaceMeshDetector:
         try:
             import mediapipe as mp
         except ImportError as exc:
-            raise RuntimeError("MediaPipe is not installed.") from exc
+            raise RuntimeError(f"MediaPipe could not be imported: {exc}") from exc
 
         if hasattr(mp, "solutions") and hasattr(mp.solutions, "face_mesh"):
             self._face_mesh = mp.solutions.face_mesh.FaceMesh(
@@ -67,7 +67,9 @@ class MediaPipeFaceMeshDetector:
 
         landmarks = faces[0].landmark
         pixel_landmarks = self._normalized_to_pixels(landmarks, width, height)
-        return self._result_from_pixel_landmarks(frame, pixel_landmarks, "mediapipe_face_mesh")
+        return self._result_from_pixel_landmarks(
+            frame, pixel_landmarks, "mediapipe_face_mesh", self._normalized_points(landmarks)
+        )
 
     def _detect_tasks(self, frame: Frame, rgb: Frame, width: int, height: int) -> DetectorResult:
         import mediapipe as mp
@@ -81,13 +83,16 @@ class MediaPipeFaceMeshDetector:
             return DetectorResult(found=False)
 
         pixel_landmarks = self._normalized_to_pixels(faces[0], width, height)
-        return self._result_from_pixel_landmarks(frame, pixel_landmarks, "mediapipe_tasks_face_landmarker")
+        return self._result_from_pixel_landmarks(
+            frame, pixel_landmarks, "mediapipe_tasks_face_landmarker", self._normalized_points(faces[0])
+        )
 
     def _result_from_pixel_landmarks(
         self,
         frame: Frame,
         pixel_landmarks: list[tuple[int, int]],
         source: str,
+        normalized_points: list[tuple[float, float, float]] | None = None,
     ) -> DetectorResult:
         height, width = frame.shape[:2]
         face_box = self._points_to_box(pixel_landmarks, width, height)
@@ -103,6 +108,8 @@ class MediaPipeFaceMeshDetector:
             landmarks={
                 "source": source,
                 "points": pixel_landmarks,
+                # Unrounded (x, y, z) in frame fractions; iris features need sub-pixel precision.
+                "normalized": normalized_points or [],
             },
             confidence=self.min_detection_confidence,
         )
@@ -156,6 +163,10 @@ class MediaPipeFaceMeshDetector:
         xs = [point[0] for point in points]
         ys = [point[1] for point in points]
         return clamp_box((min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), width, height)
+
+    @staticmethod
+    def _normalized_points(landmarks: object) -> list[tuple[float, float, float]]:
+        return [(float(point.x), float(point.y), float(getattr(point, "z", 0.0))) for point in landmarks]
 
     @staticmethod
     def _normalized_to_pixels(landmarks: object, width: int, height: int) -> list[tuple[int, int]]:

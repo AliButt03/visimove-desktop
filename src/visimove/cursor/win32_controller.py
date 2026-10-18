@@ -26,6 +26,12 @@ class Win32CursorController:
         if target is not None:
             self.user32.SetCursorPos(target[0], target[1])
 
+    def warp_to(self, x: int, y: int) -> None:
+        """Instant move (no speed limit) used to land a snapped click; resyncs speed limiting."""
+        if not self.safety.paused:
+            self.user32.SetCursorPos(int(x), int(y))
+            self.safety.reset_motion((int(x), int(y)))
+
     def left_click(self) -> None:
         if self.safety.can_click():
             self.user32.mouse_event(0x0002, 0, 0, 0, 0)

@@ -30,7 +30,11 @@ data/**/*.png
 data/**/*.parquet
 data/**/*.csv
 data/calibration/*.json
+data/calibration/**/*.json
+# Calibration history: per-user face-landmark features (biometric); never commit.
+data/calibration/**/*.npz
 data/logs/*.log
+data/logs/*.json
 external/**/weights/**
 external/**/models/
 external/**/checkpoints/**

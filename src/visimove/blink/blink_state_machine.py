@@ -21,6 +21,10 @@ class BlinkStateMachineConfig:
     double_blink_gap_ms: int = 450
     click_cooldown_ms: int = 1000
     long_blink_event: ClickEvent = ClickEvent.RIGHT_CLICK
+    # Hysteresis and gap merging: live EAR flickers around the threshold, so one 2 s closure
+    # arrived as 177+111+32+31 ms fragments (2026-10-18). None/0 keep the old single-threshold behaviour.
+    open_threshold: float | None = None
+    merge_gap_ms: int = 0
 
 
 class BlinkStateMachine:
@@ -33,9 +37,24 @@ class BlinkStateMachine:
         self._last_click_at: float | None = None
         self._pending_single_click_at: float | None = None
         self._pending_single_consumed_by_double = False
+        self.last_blink_ms: float | None = None  # duration of the last completed blink, for diagnostics
+        self._opened_at: float | None = None  # eyes reopened, blink not yet final (within merge gap)
 
     def update(self, closed_probability: float, timestamp: float) -> ClickEvent | None:
-        is_closed_now = closed_probability >= self.config.closed_threshold
+        threshold = self.config.closed_threshold
+        if self._is_closed and self.config.open_threshold is not None:
+            threshold = self.config.open_threshold
+        is_closed_now = closed_probability >= threshold
+
+        if self._opened_at is not None:
+            if is_closed_now:
+                # Re-closed within the merge gap: the same blink continues.
+                self._opened_at = None
+                self._is_closed = True
+                return self._flush_pending_if_expired(timestamp)
+            if self._elapsed_ms(self._opened_at, timestamp) < self.config.merge_gap_ms:
+                return None
+            return self._finish_blink(self._opened_at, timestamp)
 
         if is_closed_now and not self._is_closed:
             self._is_closed = True
@@ -49,12 +68,26 @@ class BlinkStateMachine:
             self._is_closed = False
             if self._closed_started_at is None:
                 return self._flush_pending_if_expired(timestamp)
-
-            duration_ms = self._elapsed_ms(self._closed_started_at, timestamp)
-            self._closed_started_at = None
-            return self._event_for_blink(duration_ms, timestamp)
+            if self.config.merge_gap_ms > 0:
+                self._opened_at = timestamp
+                return None
+            return self._finish_blink(timestamp, timestamp)
 
         return self._flush_pending_if_expired(timestamp)
+
+    def _finish_blink(self, opened_at: float, timestamp: float) -> ClickEvent | None:
+        self._opened_at = None
+        self._is_closed = False
+        assert self._closed_started_at is not None
+        duration_ms = self._elapsed_ms(self._closed_started_at, opened_at)
+        self._closed_started_at = None
+        self.last_blink_ms = duration_ms
+        return self._event_for_blink(duration_ms, timestamp)
+
+    @property
+    def busy(self) -> bool:
+        """True while eyes are closed or a single click is waiting for a possible double blink."""
+        return self._is_closed or self._opened_at is not None or self._pending_single_click_at is not None
 
     def flush(self, timestamp: float) -> ClickEvent | None:
         return self._flush_pending_if_expired(timestamp, force=True)
