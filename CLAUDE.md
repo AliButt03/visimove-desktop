@@ -8,7 +8,7 @@ This repository is the Windows desktop/backend eye-control application. The sepa
 
 ## Current Verified Baseline
 
-- Full automated suite: `251 passed` on 2026-10-18.
+- Full automated suite: `253 passed` on 2026-10-18.
 - Primary real gaze backend: landmark (pursuit calibration).
 - Primary cursor mode: absolute.
 - Primary smoothing filter: bounded One Euro.

@@ -30,6 +30,8 @@ from visimove.gaze.landmark_gaze import LandmarkGazeAdapter, landmark_model_path
 from visimove.pipeline.performance_monitor import PipelinePerformanceMonitor
 from visimove.smoothing.fixation_hold import FixationHoldFilter
 from visimove.cursor.target_snap import ElementAt, snap_point, uia_element_at
+from visimove.ui.pause_button import build_pause_button
+from visimove.cursor.gaze_toggle import GazeToggle, top_centre_rect
 from visimove.cursor.zoom_click import ZoomClick
 from visimove.smoothing import AdaptiveSmoothingFilter, DeadzoneFilter, EmaFilter, FixationFilter, KalmanFilter2D, OneEuroFilter2D
 from visimove.types import DetectionResult, ScreenPoint
@@ -99,6 +101,7 @@ class RealtimeVisiMovePipeline:
         head_drift_monitor: HeadDriftMonitor | None = None,
         snap_element_at: ElementAt | None = None,
         zoom_click: ZoomClick | None = None,
+        pause_toggle: GazeToggle | None = None,
     ) -> None:
         self.camera = camera
         self.detector = detector
@@ -114,6 +117,7 @@ class RealtimeVisiMovePipeline:
         self.head_drift_monitor = head_drift_monitor
         self.snap_element_at = snap_element_at
         self.zoom_click = zoom_click
+        self.pause_toggle = pause_toggle
         self._recent_features: deque[tuple[float, list[float]]] = deque(maxlen=120)
         self._head_drift = HeadDriftState("disabled")
         self._last_debug_at = 0.0
@@ -126,6 +130,8 @@ class RealtimeVisiMovePipeline:
     def run(self) -> None:
         self.camera.open()
         started_at = monotonic()
+        toggle = getattr(self, "pause_toggle", None)
+        pause_button = build_pause_button(toggle.rect) if toggle is not None else None
         try:
             while True:
                 now = monotonic()
@@ -139,6 +145,12 @@ class RealtimeVisiMovePipeline:
 
                 frame = webcam_frame.frame
                 result = self.process_frame(frame, now)
+                if pause_button is not None and toggle is not None:
+                    safety = getattr(self.cursor, "safety", None)
+                    zoom = getattr(self, "zoom_click", None)
+                    pause_button.render(
+                        bool(getattr(safety, "paused", False)), toggle.progress, visible=not (zoom is not None and zoom.active)
+                    )
 
                 self.performance.mark_frame()
                 if self.config.show_debug and now - self._last_debug_at >= self.config.debug_interval_seconds:
@@ -177,6 +189,8 @@ class RealtimeVisiMovePipeline:
                     print(self.performance.format_report())
         finally:
             self.camera.close()
+            if pause_button is not None:
+                pause_button.close()
             if self.config.show_preview:
                 cv2.destroyAllWindows()
 
@@ -256,6 +270,17 @@ class RealtimeVisiMovePipeline:
                 why = "zoom view not open" if not (zoom is not None and zoom.active) else f"cursor blocked: {skip_reason}"
                 print(f"Long blink {blink_ms:.0f} ms did not click ({why}).")
             dwell_allowed = cursor_target_visible and self._dwell_allowed() and not blink_hold
+            toggle = getattr(self, "pause_toggle", None)
+            if toggle is not None:
+                # Gaze is still tracked while paused, so the same button resumes; ignored under a zoom view.
+                gaze_point = smoothed if target_visible and skip_reason in {"none", "cursor paused"} else None
+                if zoom is not None and zoom.active:
+                    gaze_point = None
+                if toggle.update(gaze_point, now):
+                    self._toggle_cursor_pause()
+                    click_name = "pause_toggle"
+                if gaze_point is not None and toggle.contains(gaze_point):
+                    dwell_allowed = False  # looking at the button must never click what is under it
             if zoom is not None and zoom.expired(now):
                 zoom.cancel()
                 print("Zoom closed without a selection.")
@@ -748,6 +773,12 @@ def build_realtime_pipeline(config: dict[str, Any]) -> RealtimeVisiMovePipeline:
         head_drift_monitor=build_head_drift_monitor(calibration_config),
         # Element lookup only matters when real clicks happen.
         snap_element_at=uia_element_at() if bool(cursor_config.get("snap_to_targets", False)) and not dry_run else None,
+        pause_toggle=GazeToggle(
+            top_centre_rect(screen_bounds.width),
+            hold_seconds=float(cursor_config.get("pause_button_hold_seconds", 2.0)),
+        )
+        if bool(cursor_config.get("pause_button_enabled", True)) and bool(cursor_config.get("enabled", False)) and not dry_run
+        else None,
         zoom_click=ZoomClick(
             screen_bounds.width,
             screen_bounds.height,

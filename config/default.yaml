@@ -197,6 +197,10 @@ cursor:
   zoom_levels: 2
   # Left / Double / Right buttons in the zoom view's top border choose the next click type.
   zoom_click_buttons: true
+  # Always-on-top "Look here to pause" button at the top centre: looking at it for this long
+  # pauses or resumes tracking, so a user alone can stop the cursor (e.g. to read) hands-free.
+  pause_button_enabled: true
+  pause_button_hold_seconds: 2.0
 
 smoothing:
   filter: one_euro
