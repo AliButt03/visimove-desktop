@@ -11,6 +11,8 @@ class BaseCursorController(Protocol):
 
     def left_click(self) -> None: ...
 
+    def warp_to(self, x: int, y: int) -> None: ...
+
     def right_click(self) -> None: ...
 
     def double_click(self) -> None: ...
@@ -41,6 +43,12 @@ class DryRunCursorController:
         target = self.safety.safe_target(x, y, gaze_confidence, target_visible)
         if target is not None:
             self.last_position = target
+
+    def warp_to(self, x: int, y: int) -> None:
+        """Instant move (no speed limit) used to land a snapped click; resyncs speed limiting."""
+        if not self.safety.paused:
+            self.last_position = (int(x), int(y))
+            self.safety.reset_motion((int(x), int(y)))
 
     def left_click(self) -> None:
         if self.safety.can_click():

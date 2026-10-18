@@ -3372,3 +3372,7 @@ The latest compatible nine-point MobileGaze calibration remains unsuitable for c
 Root-level `CLAUDE.md` and `docs/CLAUDE_HANDOFF.md` now provide a low-token transfer path for development on another PC. They document the architecture, runtime and calibration flows, safety invariants, Git-ignored external assets, exact current blocker, rejected approaches, focused file-reading order, setup commands, and the next implementation slice.
 
 The next task is calibration acquisition quality: configurable per-target robust outlier rejection, face/head stability gating, cross-target spatial consistency checks, and candidate-profile preservation so rejected calibrations do not replace a prior acceptable profile. Do not spend another iteration on mapper switching, smoothing, offsets, edge boost, or velocity mode before this work. The full automated suite passes with 172 tests.
+
+## 2026-10-11: EAR Blink Click
+
+Real blink clicking added via the EAR backend (MediaPipe landmarks, no training). Cursor freezes during blinks so clicks land on the gazed target. See `docs/blink_click.md`. Live validation pending.

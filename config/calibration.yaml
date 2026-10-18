@@ -18,5 +18,21 @@ calibration:
   mapping_fit_strategy: point_means
   mobilegaze_mapping_model: auto
   mobilegaze_mapping_fit_strategy: point_means
+  # Four check points after the training targets set quality from held-out error (mean px).
+  # Affine only: over 4 live sessions it averaged 289 px vs grid 355 px on 12 validation targets,
+  # and 4 check points were too few to choose between them reliably. See CLAUDE_HANDOFF.md s.18.
+  holdout_enabled: true
+  holdout_candidates: [affine]
+  holdout_min_points: 3
+  holdout_good_px: 200
+  holdout_acceptable_px: 300
+  # A poor/needs_review calibration is saved as <profile>.rejected.json; the active profile is kept.
+  protect_active_profile: true
+  # Warn (not block) when the face is narrower than this fraction of the camera frame.
+  min_face_width: 0.20
+  # Landmark backend trains on a smooth-pursuit path (hundreds of target positions) instead of
+  # 9 static dots, which the 490-feature model memorised (32 px fit, 760-860 px on check points).
+  landmark_pursuit_seconds: 26
+  pursuit_lag_ms: 100
   ridge_alpha: 1.0
   polynomial_degree: 2

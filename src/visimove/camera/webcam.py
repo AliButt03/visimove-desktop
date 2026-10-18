@@ -15,6 +15,13 @@ class WebcamFrame:
     original_height: int
 
 
+def camera_mode_label(config: dict) -> str:
+    """Describe the requested camera mode and resize so profiles can record and compare it."""
+    camera = config.get("camera", {})
+    resize = config.get("performance", {}).get("resize_width")
+    return f"{camera.get('width')}x{camera.get('height')}@{camera.get('fps')} resize_width={resize}"
+
+
 class WebcamCamera:
     """OpenCV webcam capture with clear errors and one optional resize per frame."""
 

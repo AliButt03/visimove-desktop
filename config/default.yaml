@@ -19,21 +19,43 @@ calibration:
   sample_interval_ms: 0
   allow_acceptable_calibration_for_cursor: true
   clamp_raw_input_to_calibration_domain: true
-  clamp_raw_input_to_mapping_domain: false
+  # Keeps affine output inside the calibrated target area so edge reach (not extrapolation)
+  # covers the screen edges; without it, edge gaze extrapolated off-screen and the clipped-output
+  # gate blocked the bottom row (2026-10-14). Grid already clamps to its knots internally.
+  clamp_raw_input_to_mapping_domain: true
   raw_domain_margin: 0.05
   block_cursor_when_outside_calibration_domain: true
   live_domain_violation_ratio_threshold: 0.30
   live_domain_window_size: 30
-  horizontal_gain: 1.0
-  vertical_gain: 1.0
+  # Live cursor is squeezed toward the centre (ridge shrinkage). Fitted on 42 real zoom clicks
+  # (2026-10-18; cursor at zoom-open vs the clicked target): x 1.17, y 1.22, y offset -33 px
+  # cut the leave-one-out error 196 -> 131 px. A second session at 1.17 (18 clicks) overshot the
+  # left edge (remaining x gain 0.83) while y stayed right (1.06): x set between the two at 1.08.
+  # Refit after a new calibration if reach changes.
+  horizontal_gain: 1.08
+  vertical_gain: 1.22
   horizontal_offset: 0.0
-  vertical_offset: 0.0
+  vertical_offset: -30.0
   center_bias_correction: true
   allow_axis_gain_tuning: true
   edge_reach_enabled: true
   edge_margin_px: 8
   edge_boost_enabled: false
   edge_boost_gamma: 0.78
+  # Session-drift protection: hold the cursor when the face moves away from where it was during
+  # calibration. Shift is the face-centre distance as a fraction of the camera frame; scale is
+  # the face-width change (0.15 = 15 % closer/further). Needs a profile with a face baseline.
+  head_drift_enabled: true
+  head_drift_max_center_shift: 0.08
+  head_drift_max_scale_change: 0.15
+  head_drift_window_size: 15
+  head_drift_min_samples: 5
+  head_drift_recovery_fraction: 0.8
+  # Warn only; the 10 s re-centre fixes accuracy without the user repositioning.
+  head_drift_hold_cursor: false
+  # Landmark raw gaze is a screen fraction; only clearly off-screen readings (e.g. looking at the
+  # keyboard) count as outside the calibrated domain.
+  landmark_raw_domain_margin: 0.15
 
 detection:
   detector_backend: auto
@@ -83,21 +105,52 @@ mobilegaze:
   providers:
     - CPUExecutionProvider
 
+landmark:
+  # Per-user ridge regression on EyeTrax-style face-landmark features (gaze_backend: landmark).
+  # Live cross-time test 2026-10-14: 163 px mean error vs 432 px for MobileGaze.
+  ridge_alpha: 100.0
+  temporal_median_window: 5
+  # Refit in memory after each dwell that snapped onto a UI element (WebGazer-style drift
+  # correction). The saved calibration is never changed; a restart resets it.
+  # Off: in the 2026-10-15 live test it learned from snapped clicks that hit the wrong icons.
+  adaptive_recalibration: false
+  adaptive_max_selections: 20
+
 blink:
-  backend: dummy
+  # ear = Eye Aspect Ratio from MediaPipe landmarks (no training needed).
+  # Falls back to dummy if the MediaPipe detector/face_landmarker.task is unavailable.
+  backend: ear
   model_path: null
   input_width: 64
   input_height: 64
   normalize_mean: 0.5
   normalize_std: 0.5
   ear_threshold: 0.21
+  ear_open_ratio: 0.90
+  ear_closed_ratio: 0.60
+  ear_warmup_frames: 15
+  ear_baseline_alpha: 0.02
+  ear_combine: min
   closed_threshold: 0.65
-  min_blink_ms: 150
-  max_blink_ms: 600
-  long_blink_ms: 800
+  # Opt-in blink mode: dwell opens the zoom view, then eyes closed for click_closed_ms clicks inside it.
+  # Off by default: a 2026-10-18 test gave 4 unintended clicks in 60 s with 350 ms blinks.
+  # Blinks always freeze the cursor (freeze_cursor_during_blink).
+  click_enabled: false
+  click_closed_ms: 1500
+  # Once closed, eyes count as open only below open_threshold, and reopenings shorter than
+  # merge_gap_ms do not end the blink (live EAR flicker split 2 s closures into fragments).
+  open_threshold: 0.35
+  merge_gap_ms: 250
+  # Natural blinks are ~100-300 ms; only deliberate, longer blinks click.
+  min_blink_ms: 350
+  max_blink_ms: 900
+  long_blink_ms: 1300
   long_blink_event: right_click
   double_blink_gap_ms: 450
   click_cooldown_ms: 1000
+  freeze_cursor_during_blink: true
+  freeze_cursor_threshold: 0.35
+  freeze_cursor_release_ms: 150
 
 cursor:
   enabled: false
@@ -122,7 +175,28 @@ cursor:
   emergency_pause_key: p
   dwell_enabled: true
   dwell_time_ms: 1200
-  dwell_radius_px: 35
+  # Centroid anchor + 120 px: measured jitter is 45-200 px RMS, so a 35 px first-point dwell
+  # almost never fired (0-2/12 live targets). Replay: centroid 120 px fired 9/12. Use large UI targets.
+  dwell_radius_px: 120
+  dwell_anchor: centroid
+  # Dwell clicks land on the nearest clickable UI element within this radius (UI Automation).
+  # Snapping picked neighbouring icons at ~200 px gaze error (2026-10-15); zoom-to-click replaces it.
+  snap_to_targets: false
+  snap_radius_px: 200
+  # First dwell opens a magnified full-screen view of the gaze region; a dwell inside it clicks.
+  # 3x (not 4x): live first dwells landed >320 px off, outside a 4x region (640x360 real px).
+  zoom_click: true
+  zoom_factor: 3.0
+  zoom_timeout_seconds: 10.0
+  # Targets are 3x larger in the zoom view, so its dwell tolerates more wander (60 px real).
+  zoom_dwell_radius_px: 180
+  # Dark border (fraction of screen) round the zoom view: magnified taskbar/corners sit inside
+  # the area gaze reaches (live gaze stayed above y=1289 of 1440).
+  zoom_display_margin: 0.12
+  # Two levels: the dwell in the first view zooms again (~5x total), the next dwell clicks.
+  zoom_levels: 2
+  # Left / Double / Right buttons in the zoom view's top border choose the next click type.
+  zoom_click_buttons: true
 
 smoothing:
   filter: one_euro
@@ -147,6 +221,14 @@ smoothing:
   one_euro_max_dt_seconds: 0.20
   one_euro_max_speed_px_per_sec: 1600
   one_euro_max_acceleration_px_per_sec2: 5000
+  # Hold the cursor while gaze wanders within this radius of where it settled (stops the cursor
+  # 'moving on its own'). Replay: moving frames during fixation 49-54 % -> ~10 %, +~0.2 s settle.
+  fixation_hold_enabled: true
+  fixation_hold_radius_px: 120
+  fixation_hold_confirm_frames: 3
+  # Fraction of the remaining distance moved per frame (1 = jump). 0.25 at ~27 FPS glides
+  # ~90 % of the way in ~0.3 s, so the cursor drags to a new spot instead of jumping.
+  fixation_hold_glide: 0.25
   kalman_process_noise: 0.01
   kalman_measurement_noise: 4.0
 

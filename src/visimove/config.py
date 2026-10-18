@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import sys
 from typing import Any
 
 import yaml
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Packaged (PyInstaller): a writable per-user folder holding config/, models/ and data/, seeded
+# from the bundle by scripts/visimove_app.py. From source: the repository.
+PROJECT_ROOT = (
+    Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VisiMove" / "app"
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parents[2]
+)
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:
@@ -36,5 +44,9 @@ def load_config(*paths: str | Path) -> dict[str, Any]:
     config: dict[str, Any] = {}
     for path in paths:
         config = deep_merge(config, load_yaml(path))
+    # Settings saved by the control window; only set for the processes it launches.
+    user_config = os.environ.get("VISIMOVE_USER_CONFIG")
+    if user_config and Path(user_config).exists():
+        config = deep_merge(config, load_yaml(user_config))
     return config
 

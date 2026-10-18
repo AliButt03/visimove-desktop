@@ -8,13 +8,14 @@ This repository is the Windows desktop/backend eye-control application. The sepa
 
 ## Current Verified Baseline
 
-- Full automated suite: `172 passed` on 2026-10-02.
-- Primary real gaze backend: MobileGaze ONNX.
+- Full automated suite: `251 passed` on 2026-10-18.
+- Primary real gaze backend: landmark (pursuit calibration).
 - Primary cursor mode: absolute.
 - Primary smoothing filter: bounded One Euro.
-- Current MobileGaze calibration profile: `needs_review`.
-- Cursor movement is intentionally disabled for that profile by the startup safety gate.
-- Current blocker: calibration targets produce overlapping or contradictory raw gaze values. This happens before smoothing and cursor control.
+- Active MobileGaze profile (2026-10-14 09:19): `good`, 9/9 points, grid. Backup in `data/calibration/backup/`.
+- Product scope and priorities: `docs/VISIMOVE_PRODUCT_AND_DELIVERY_SPEC.md`.
+- Held-out live accuracy is measured with `scripts/validate_live_tracking.py` (cursor always disabled).
+- Status: usable product with control window and installer; see `docs/CLAUDE_HANDOFF.md` section 20.
 
 ## Mandatory Working Rules
 
@@ -50,16 +51,9 @@ For runtime cursor work:
 
 ## Immediate Next Task
 
-Improve calibration acquisition, not cursor smoothing:
-
-1. Reject target-local outlier samples before fitting.
-2. Reject or restart a target when face/head position changes excessively.
-3. Validate spatial ordering and separation across target rows and columns.
-4. Do not replace the active profile when the new profile is poor or `needs_review`; preserve it as a rejected diagnostic profile.
-5. Keep the existing post-fit worst-point checks.
-6. Start with synthetic unit tests, then perform a live 9-point calibration.
-
-Do not switch away from grid mapping without new held-out evidence. Grid was the best existing model in prior held-out comparison, but no mapper can recover screen targets whose raw gaze measurements overlap.
+Follow `docs/CLAUDE_HANDOFF.md` section 20 (remaining: clean-machine test, release, website link). The gaze backend is
+`landmark` with pursuit calibration; do not reopen gaze-model research. Use
+`run_tracking.py --duration-seconds N` for timed runs, never an external kill.
 
 ## Verification
 

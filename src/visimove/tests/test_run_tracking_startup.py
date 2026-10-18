@@ -363,6 +363,41 @@ def test_mobilegaze_calibration_rejects_incompatible_preprocessing() -> None:
     )
     assert compatible_reasons == []
 
+    mode = "1280x720@30 resize_width=640"
+    without_mode = run_tracking.calibration_mismatch_reasons(
+        compatible,
+        current_gaze_backend="mobilegaze",
+        current_detector_backend="auto",
+        current_screen=run_tracking.ScreenBounds(width=2560, height=1440),
+        current_mobilegaze_median_window=5,
+        current_camera_mode=mode,
+    )
+    assert any("camera mode unknown" in reason for reason in without_mode)
+
+    with_mode = replace(compatible, backend_metadata={**compatible.backend_metadata, "camera_mode": mode})
+    assert (
+        run_tracking.calibration_mismatch_reasons(
+            with_mode,
+            current_gaze_backend="mobilegaze",
+            current_detector_backend="auto",
+            current_screen=run_tracking.ScreenBounds(width=2560, height=1440),
+            current_mobilegaze_median_window=5,
+            current_camera_mode=mode,
+        )
+        == []
+    )
+
+
+def test_calibration_camera_matches_runtime_camera_mode() -> None:
+    run_calibration = load_run_calibration_module()
+    config = {"camera": {"index": 0, "width": 1280, "height": 720, "fps": 30}, "performance": {"resize_width": 640}}
+
+    camera = run_calibration.build_runtime_camera(config, camera_index=2)
+
+    assert (camera.config.index, camera.config.width, camera.config.height) == (2, 1280, 720)
+    assert camera.resize_width == 640
+    assert run_calibration.camera_mode_label(config) == "1280x720@30 resize_width=640"
+
 
 def test_effective_calibration_quality_downgrades_bad_mapping() -> None:
     run_tracking = load_run_tracking_module()

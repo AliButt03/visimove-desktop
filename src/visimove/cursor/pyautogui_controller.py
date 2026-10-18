@@ -34,6 +34,12 @@ class PyAutoGuiCursorController:
                 self.safety.pause()
                 print("Cursor paused: PyAutoGUI fail-safe detected a screen corner. Move the mouse away, then press 'p' to resume.")
 
+    def warp_to(self, x: int, y: int) -> None:
+        """Instant move (no speed limit) used to land a snapped click; resyncs speed limiting."""
+        if not self.safety.paused:
+            self._pyautogui.moveTo(int(x), int(y), duration=0)
+            self.safety.reset_motion((int(x), int(y)))
+
     def left_click(self) -> None:
         if self.safety.can_click():
             self._pyautogui.click(button="left")

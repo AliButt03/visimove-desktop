@@ -46,3 +46,31 @@ False-click prevention includes:
 - suppressing repeated events while eyes remain closed
 - freezing blink clicks when no face or eye crops are available
 - falling back to dummy inference if optional model backends are unavailable
+
+## EAR Blink Backend (default, no training)
+
+`blink.backend: ear` computes the Eye Aspect Ratio from MediaPipe face landmarks
+(`src/visimove/blink/ear_blink_model.py`). It needs the MediaPipe detector and
+`models/detection/face_landmarker.task`:
+
+```powershell
+pip install mediapipe
+python scripts\prepare_eyetrax_model.py --download-face-landmarker
+python scripts\run_tracking.py --detector-backend mediapipe --blink-backend ear --show-debug
+```
+
+- The open-eye EAR baseline is learned per user during the first frames and only updated from clearly open eyes.
+- Closed probability is 0 above `ear_open_ratio * baseline` and 1 below `ear_closed_ratio * baseline`.
+- `ear_combine: min` requires both eyes closed, so winks and one-eye landmark noise do not click.
+- When EAR is selected, detector frame reuse is forced to 0 so short closures are not missed.
+- If MediaPipe or the task file is unavailable, VisiMove prints a warning and falls back to dummy blink.
+
+Default timings target deliberate blinks: natural blinks (~100-300 ms) are ignored,
+350-900 ms closes left-click, two quick deliberate blinks double-click, >=1300 ms is right click.
+
+## Cursor Freeze During Blinks
+
+Gaze estimates jump when eyelids close. With `freeze_cursor_during_blink: true`, the
+cursor and smoother ignore new gaze targets from `freeze_cursor_threshold` closure until
+the blink click is resolved plus `freeze_cursor_release_ms`, so blink clicks land where the
+user was looking. Dwell is suspended during the hold.
