@@ -2,7 +2,7 @@
 ;   ISCC.exe packaging\visimove.iss   ->  build\installer\VisiMove-Setup-<version>.exe
 ; Per-user install (no admin prompt); user data lives in %LOCALAPPDATA%\VisiMove and is kept on uninstall.
 
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 
 [Setup]
 AppId={{6C1E5A52-8F0B-4E7B-9C1D-2B7A4D3E9F10}

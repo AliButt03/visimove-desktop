@@ -770,3 +770,14 @@ hit including the taskbar, double and right click work, 28-29 FPS. Packaged cali
   then `ISCC packaging\visimove.iss` -> `build\installer\VisiMove-Setup-1.0.0.exe` (~93 MB).
 - Remaining: clean-machine install test, GitHub Release with SHA-256, website download link
   (ask the user before changing the website repo).
+
+## 21. Update 2026-10-18 (evening): hands-free pause
+
+- Always-on-top pill at the top centre (`ui/pause_button.py`, logic in `cursor/gaze_toggle.py`):
+  looking at it for `pause_button_hold_seconds` (2 s) pauses or resumes tracking, so a user alone
+  can stop the cursor to read. Gaze is still tracked while paused, so the same pill resumes;
+  dwell is blocked over it and it hides while a zoom view is open. Live: resume, pause (45 s, 0
+  clicks), resume all by gaze; user confirmed 2 s and reachability.
+- Low FPS (~14) in the evening was the webcam (43 ms/frame without the pill too): dim light
+  lengthens exposure. More light restores ~28 FPS.
+- Installer version 1.1.0 includes the pill.
